@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>大同運動中心｜人流監測折線圖 (GitHub Pages)</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --gym: #10b981;
+      --pool: #38bdf8;
+      --accent: #6366f1;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+
+    .stat-label {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .stat-value {
+      font-size: 2rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .stat-value small {
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .progress {
+      height: 8px;
+      border-radius: 999px;
+      background: #0f172a;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+
+    .mode-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .sub-controls {
+      display: none;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--card-border);
+    }
+
+    .sub-controls.visible {
+      display: flex;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button, input[type="date"] {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    button:hover {
+      border-color: #64748b;
+    }
+
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    button.primary {
+      background: #059669;
+      border-color: #059669;
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .week-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      font-size: 0.84rem;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .week-chip input {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 390px;
+      width: 100%;
+    }
+
+    .weekly-grid {
+      display: none;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 16px;
+    }
+
+    .weekly-grid.visible {
+      display: grid;
+    }
+
+    .week-card {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .week-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .week-chart-box {
+      position: relative;
+      height: 250px;
+      width: 100%;
+    }
+
+    .empty-state {
+      display: none;
+      text-align: center;
+      color: var(--muted);
+      padding: 64px 16px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      background: #0f172a;
+      color: var(--muted);
+      border: 1px solid var(--card-border);
+    }
+
+    .toast {
+      margin-left: 8px;
+      font-size: 0.85rem;
+      color: #6ee7b7;
+    }
+
+    .toast.err {
+      color: #fca5a5;
+    }
+
+    @media (max-width: 600px) {
+      .weekly-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>臺北市大同運動中心｜人流監測儀表板</h1>
+        <div class="subtitle">
+          來源：<a href="https://www.dtsc-wdyg.com.tw/" target="_blank" rel="noreferrer" style="color:#93c5fd;">dtsc-wdyg.com.tw</a>
+          ・監測時段：每日 06:00 ~ 22:00（GitHub Actions 每小時自動更新，電腦關機照常運作）
+        </div>
+      </div>
+      <span class="badge">GitHub 雲端排程・0 Token 消耗</span>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="stat-label">
+          <span>🏋️ 健身房最新人數</span>
+          <span id="gym-pct" style="color:var(--gym);font-weight:600;">--%</span>
+        </div>
+        <div class="stat-value" id="gym-val">-- <small>/ -- 人</small></div>
+        <div class="progress">
+          <div class="progress-bar" id="gym-bar" style="background:var(--gym);"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="stat-label">
+          <span>🏊 游泳池最新人數</span>
+          <span id="pool-pct" style="color:var(--pool);font-weight:600;">--%</span>
+        </div>
+        <div class="stat-value" id="pool-val">-- <small>/ -- 人</small></div>
+        <div class="progress">
+          <div class="progress-bar" id="pool-bar" style="background:var(--pool);"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="stat-label">
+          <span>☁️ 雲端更新狀態</span>
+          <span class="pill" style="color:#6ee7b7;">GitHub Actions</span>
+        </div>
+        <div style="font-size:0.9rem; margin-top:4px;">
+          <div>最新整點：<strong id="latest-time">尚無資料</strong></div>
+          <div style="color:var(--muted); margin-top:4px;">檔案更新：<span id="updated-at">--</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="mode-tabs">
+        <button data-view="timeline" class="active">📈 時間趨勢</button>
+        <button data-view="weekday">📅 同星期幾疊圖</button>
+        <button data-view="weekOverlay">📊 不同週疊圖</button>
+        <button data-view="weekSeparate">🗂️ 不同週單獨折線圖</button>
+      </div>
+
+      <div class="controls">
+        <div class="btn-group" id="timeline-controls">
+          <button data-range="today" class="active">今日</button>
+          <button data-range="7d">近 7 天</button>
+          <button data-range="30d">近 30 天</button>
+          <button data-range="all">全部</button>
+          <input type="date" id="start-date" title="開始日期" />
+          <span style="color:var(--muted);">~</span>
+          <input type="date" id="end-date" title="結束日期" />
+          <button id="apply-date">套用</button>
+        </div>
+
+        <div class="btn-group" style="margin-left:auto;">
+          <button id="toggle-mode">顯示：人數</button>
+          <button id="reload-data" class="primary">重新載入資料</button>
+          <span id="toast" class="toast"></span>
+        </div>
+      </div>
+
+      <div class="sub-controls" id="weekday-controls">
+        <span style="color:var(--muted);font-size:0.86rem;">選擇星期：</span>
+        <div class="btn-group" id="weekday-buttons"></div>
+        <span style="color:var(--muted);font-size:0.86rem;margin-left:8px;">場館：</span>
+        <button data-facility="gym" class="facility-btn active">🏋️ 健身房</button>
+        <button data-facility="pool" class="facility-btn">🏊 游泳池</button>
+      </div>
+
+      <div class="sub-controls" id="week-overlay-controls">
+        <span style="color:var(--muted);font-size:0.86rem;">場館：</span>
+        <button data-facility="gym" class="facility-btn active">🏋️ 健身房</button>
+        <button data-facility="pool" class="facility-btn">🏊 游泳池</button>
+        <span style="color:var(--muted);font-size:0.86rem;margin-left:8px;">選擇要疊加的週次：</span>
+        <div class="btn-group" id="week-checkboxes"></div>
+      </div>
+
+      <div class="chart-wrap" id="main-chart-wrap">
+        <canvas id="crowdChart"></canvas>
+        <div id="empty-state" class="empty-state">
+          目前選取區間尚無監測資料。
+        </div>
+      </div>
+
+      <div class="weekly-grid" id="weekly-grid"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong>歷史紀錄明細（最新 17 筆）</strong>
+        <span class="subtitle" id="record-count">共 0 筆</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>紀錄時間</th>
+              <th>健身房</th>
+              <th>游泳池</th>
+              <th>來源</th>
+            </tr>
+          </thead>
+          <tbody id="records-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PALETTE = [
+      "#10b981", "#38bdf8", "#f59e0b", "#a78bfa",
+      "#fb7185", "#2dd4bf", "#f97316", "#60a5fa",
+      "#e879f9", "#facc15"
+    ];
+    const WEEKDAY_ORDER = [
+      { day: 1, label: "星期一", short: "一" },
+      { day: 2, label: "星期二", short: "二" },
+      { day: 3, label: "星期三", short: "三" },
+      { day: 4, label: "星期四", short: "四" },
+      { day: 5, label: "星期五", short: "五" },
+      { day: 6, label: "星期六", short: "六" },
+      { day: 0, label: "星期日", short: "日" },
+    ];
+    const HOURS = Array.from({ length: 17 }, (_, i) => i + 6);
+
+    const state = {
+      view: "timeline",
+      range: "today",
+      mode: "count",
+      facility: "gym",
+      selectedWeekday: new Date().getDay(),
+      selectedWeeks: new Set(),
+      weeksInitialized: false,
+      startDate: "",
+      endDate: "",
+      chart: null,
+      weekCharts: [],
+      records: [],
+      allRecords: [],
+    };
+
+    function parseLocalDate(dateStr) {
+      const [y, m, d] = dateStr.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function formatDateLocal(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function getWeekdayShort(dateStr) {
+      const day = parseLocalDate(dateStr).getDay();
+      return ["日", "一", "二", "三", "四", "五", "六"][day];
+    }
+
+    function getWeekBounds(dateStr) {
+      const d = parseLocalDate(dateStr);
+      const offsetFromMon = (d.getDay() + 6) % 7;
+      const mon = new Date(d);
+      mon.setDate(d.getDate() - offsetFromMon);
+      const sun = new Date(mon);
+      sun.setDate(mon.getDate() + 6);
+      const start = formatDateLocal(mon);
+      const end = formatDateLocal(sun);
+      return { key: start, label: `${start} ~ ${end.slice(5)}` };
+    }
+
+    function computeDateRange(range) {
+      const now = new Date();
+      const today = formatDateLocal(now);
+      if (range === "today") return { start: today, end: today };
+      if (range === "7d") {
+        const s = new Date(now);
+        s.setDate(s.getDate() - 6);
+        return { start: formatDateLocal(s), end: today };
+      }
+      if (range === "30d") {
+        const s = new Date(now);
+        s.setDate(s.getDate() - 29);
+        return { start: formatDateLocal(s), end: today };
+      }
+      return { start: "", end: "" };
+    }
+
+    function filterByDate(records, start, end) {
+      return records.filter((r) => {
+        if (start && r.date_str < start) return false;
+        if (end && r.date_str > end) return false;
+        return true;
+      });
+    }
+
+    function valueFor(r, facility) {
+      const count = facility === "gym" ? r.gym_count : r.pool_count;
+      const cap = facility === "gym" ? r.gym_capacity : r.pool_capacity;
+      if (state.mode === "pct") {
+        return +((count / Math.max(1, cap)) * 100).toFixed(1);
+      }
+      return count;
+    }
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = isErr ? "toast err" : "toast";
+      if (msg) {
+        setTimeout(() => {
+          if (el.textContent === msg) el.textContent = "";
+        }, 4000);
+      }
+    }
+
+    function updateSummaryCards(latest, updatedAt) {
+      if (latest) {
+        const gymPct = latest.gym_capacity > 0 ? Math.round((latest.gym_count / latest.gym_capacity) * 100) : 0;
+        const poolPct = latest.pool_capacity > 0 ? Math.round((latest.pool_count / latest.pool_capacity) * 100) : 0;
+
+        document.getElementById("gym-val").innerHTML = `${latest.gym_count} <small>/ ${latest.gym_capacity} 人</small>`;
+        document.getElementById("gym-pct").textContent = `${gymPct}%`;
+        document.getElementById("gym-bar").style.width = `${Math.min(100, gymPct)}%`;
+
+        document.getElementById("pool-val").innerHTML = `${latest.pool_count} <small>/ ${latest.pool_capacity} 人</small>`;
+        document.getElementById("pool-pct").textContent = `${poolPct}%`;
+        document.getElementById("pool-bar").style.width = `${Math.min(100, poolPct)}%`;
+
+        document.getElementById("latest-time").textContent = latest.recorded_at;
+      }
+      document.getElementById("updated-at").textContent = updatedAt || "--";
+    }
+
+    function sourceLabel(src) {
+      if (src === "github-actions") return "雲端排程";
+      if (src === "manual") return "手動";
+      return "排程";
+    }
+
+    function renderTable(records) {
+      const tbody = document.getElementById("records-body");
+      document.getElementById("record-count").textContent = `共 ${records.length} 筆`;
+      const recent = [...records].reverse().slice(0, 17);
+      tbody.innerHTML = recent.map((r) => `
+        <tr>
+          <td>${r.recorded_at} (${getWeekdayShort(r.date_str)})</td>
+          <td style="color:#6ee7b7;font-weight:600;">${r.gym_count} / ${r.gym_capacity} 人</td>
+          <td style="color:#7dd3fc;font-weight:600;">${r.pool_count} / ${r.pool_capacity} 人</td>
+          <td><span class="pill">${sourceLabel(r.source)}</span></td>
+        </tr>
+      `).join("");
+    }
+
+    function destroyCharts() {
+      if (state.chart) {
+        state.chart.destroy();
+        state.chart = null;
+      }
+      state.weekCharts.forEach((c) => c.destroy());
+      state.weekCharts = [];
+    }
+
+    function groupWeeks(records) {
+      const map = new Map();
+      for (const r of records) {
+        const wb = getWeekBounds(r.date_str);
+        if (!map.has(wb.key)) {
+          map.set(wb.key, { key: wb.key, label: wb.label, records: [] });
+        }
+        map.get(wb.key).records.push(r);
+      }
+      return Array.from(map.values()).sort((a, b) => b.key.localeCompare(a.key));
+    }
+
+    function buildWeekCheckboxes(weeks) {
+      const container = document.getElementById("week-checkboxes");
+      if (!state.weeksInitialized && weeks.length) {
+        weeks.slice(0, 4).forEach((w) => state.selectedWeeks.add(w.key));
+        state.weeksInitialized = true;
+      }
+      container.innerHTML = "";
+      weeks.forEach((w, idx) => {
+        const label = document.createElement("label");
+        label.className = "week-chip";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = state.selectedWeeks.has(w.key);
+        cb.addEventListener("change", () => {
+          if (cb.checked) state.selectedWeeks.add(w.key);
+          else state.selectedWeeks.delete(w.key);
+          renderActiveView();
+        });
+        const dot = document.createElement("span");
+        dot.style.cssText = `width:10px;height:10px;border-radius:50%;background:${PALETTE[idx % PALETTE.length]};display:inline-block;`;
+        label.appendChild(cb);
+        label.appendChild(dot);
+        label.appendChild(document.createTextNode(w.label));
+        container.appendChild(label);
+      });
+    }
+
+    function baseYScale() {
+      const isPct = state.mode === "pct";
+      return {
+        beginAtZero: true,
+        suggestedMax: isPct ? 100 : undefined,
+        ticks: {
+          color: "#94a3b8",
+          callback: (v) => (isPct ? `${v}%` : `${v} 人`),
+        },
+        grid: { color: "rgba(51, 65, 85, 0.4)" },
+      };
+    }
+
+    function renderTimeline(canvas, empty) {
+      const records = state.records;
+      if (!records.length) {
+        canvas.style.display = "none";
+        empty.style.display = "block";
+        return;
+      }
+      canvas.style.display = "block";
+      empty.style.display = "none";
+
+      const multiDay = new Set(records.map((r) => r.date_str)).size > 1;
+      const labels = records.map((r) =>
+        multiDay ? `${r.recorded_at.slice(5, 16)} (${getWeekdayShort(r.date_str)})` : r.recorded_at.slice(11, 16)
+      );
+      const isPct = state.mode === "pct";
+
+      state.chart = new Chart(canvas, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: isPct ? "健身房使用率 (%)" : "健身房人數",
+              data: records.map((r) => valueFor(r, "gym")),
+              borderColor: "#10b981",
+              backgroundColor: "rgba(16, 185, 129, 0.15)",
+              borderWidth: 2.5,
+              tension: 0.28,
+              pointRadius: 3.5,
+              pointHoverRadius: 6,
+              fill: true,
+            },
+            {
+              label: isPct ? "游泳池使用率 (%)" : "游泳池人數",
+              data: records.map((r) => valueFor(r, "pool")),
+              borderColor: "#38bdf8",
+              backgroundColor: "rgba(56, 189, 248, 0.15)",
+              borderWidth: 2.5,
+              tension: 0.28,
+              pointRadius: 3.5,
+              pointHoverRadius: 6,
+              fill: true,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { labels: { color: "#e2e8f0", font: { size: 13 } } },
+            tooltip: {
+              callbacks: {
+                afterBody: (items) => {
+                  const idx = items[0]?.dataIndex;
+                  if (idx == null) return "";
+                  const r = records[idx];
+                  return `時間：${r.recorded_at} (${getWeekdayShort(r.date_str)})\n健身房容留：${r.gym_count}/${r.gym_capacity}\n游泳池容留：${r.pool_count}/${r.pool_capacity}`;
+                },
+              },
+            },
+          },
+          scales: {
+            x: { ticks: { color: "#94a3b8", maxRotation: 45 }, grid: { color: "rgba(51, 65, 85, 0.4)" } },
+            y: baseYScale(),
+          },
+        },
+      });
+    }
+
+    function renderWeekdayOverlay(canvas, empty) {
+      const matched = state.allRecords.filter(
+        (r) => parseLocalDate(r.date_str).getDay() === state.selectedWeekday && r.hour >= 6 && r.hour <= 22
+      );
+      if (!matched.length) {
+        canvas.style.display = "none";
+        empty.style.display = "block";
+        empty.textContent = "目前尚無該星期幾的歷史紀錄。";
+        return;
+      }
+
+      canvas.style.display = "block";
+      empty.style.display = "none";
+
+      const byDate = new Map();
+      for (const r of matched) {
+        if (!byDate.has(r.date_str)) byDate.set(r.date_str, new Map());
+        byDate.get(r.date_str).set(r.hour, r);
+      }
+
+      const dates = Array.from(byDate.keys()).sort();
+      const labels = HOURS.map((h) => `${String(h).padStart(2, "0")}:00`);
+      const datasets = dates.map((d, idx) => {
+        const color = PALETTE[idx % PALETTE.length];
+        const hourMap = byDate.get(d);
+        return {
+          label: `${d} (${getWeekdayShort(d)})`,
+          data: HOURS.map((h) => (hourMap.has(h) ? valueFor(hourMap.get(h), state.facility) : null)),
+          borderColor: color,
+          backgroundColor: color + "22",
+          borderWidth: 2.5,
+          tension: 0.25,
+          spanGaps: true,
+          pointRadius: 3.5,
+          pointHoverRadius: 6,
+          fill: false,
+        };
+      });
+
+      state.chart = new Chart(canvas, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { labels: { color: "#e2e8f0", font: { size: 13 } } },
+          },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51, 65, 85, 0.4)" } },
+            y: baseYScale(),
+          },
+        },
+      });
+    }
+
+    function renderWeekOverlay(canvas, empty) {
+      const weeks = groupWeeks(state.allRecords);
+      buildWeekCheckboxes(weeks);
+      const chosen = weeks.filter((w) => state.selectedWeeks.has(w.key));
+      if (!chosen.length) {
+        canvas.style.display = "none";
+        empty.style.display = "block";
+        empty.textContent = "請至少勾選一個週次進行疊圖比較。";
+        return;
+      }
+
+      canvas.style.display = "block";
+      empty.style.display = "none";
+
+      const labels = [];
+      for (const wd of WEEKDAY_ORDER) {
+        for (const h of HOURS) {
+          labels.push(`週${wd.short} ${String(h).padStart(2, "0")}:00`);
+        }
+      }
+
+      const datasets = chosen.map((w) => {
+        const idx = weeks.findIndex((x) => x.key === w.key);
+        const color = PALETTE[idx % PALETTE.length];
+        const slotMap = new Map();
+        for (const r of w.records) {
+          if (r.hour < 6 || r.hour > 22) continue;
+          const dayOffset = (parseLocalDate(r.date_str).getDay() + 6) % 7;
+          const slot = dayOffset * 17 + (r.hour - 6);
+          slotMap.set(slot, r);
+        }
+        return {
+          label: w.label,
+          data: labels.map((_, s) => (slotMap.has(s) ? valueFor(slotMap.get(s), state.facility) : null)),
+          borderColor: color,
+          backgroundColor: color + "22",
+          borderWidth: 2,
+          tension: 0.22,
+          spanGaps: false,
+          pointRadius: 2.2,
+          pointHoverRadius: 5,
+          fill: false,
+        };
+      });
+
+      state.chart = new Chart(canvas, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { labels: { color: "#e2e8f0", font: { size: 13 } } },
+          },
+          scales: {
+            x: {
+              ticks: {
+                color: "#94a3b8",
+                autoSkip: false,
+                callback: (val, idx) => (idx % 17 === 0 ? labels[idx].split(" ")[0] : ""),
+              },
+              grid: { color: "rgba(51, 65, 85, 0.35)" },
+            },
+            y: baseYScale(),
+          },
+        },
+      });
+    }
+
+    function renderWeekSeparate(gridEl) {
+      const weeks = groupWeeks(state.allRecords);
+      gridEl.innerHTML = "";
+      if (!weeks.length) {
+        gridEl.innerHTML = `<div class="empty-state" style="display:block;">目前尚無歷史紀錄。</div>`;
+        return;
+      }
+
+      const isPct = state.mode === "pct";
+      weeks.forEach((w) => {
+        const card = document.createElement("div");
+        card.className = "week-card";
+        card.innerHTML = `
+          <div class="week-card-header">
+            <span>📅 ${w.label}</span>
+            <span class="pill">${w.records.length} 筆</span>
+          </div>
+          <div class="week-chart-box"><canvas></canvas></div>
+        `;
+        gridEl.appendChild(card);
+
+        const recs = [...w.records].sort((a, b) => a.recorded_at.localeCompare(b.recorded_at));
+        const labels = recs.map((r) => `${r.date_str.slice(5)}(${getWeekdayShort(r.date_str)}) ${r.recorded_at.slice(11, 16)}`);
+        const ctx = card.querySelector("canvas");
+
+        const chart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: isPct ? "健身房 (%)" : "健身房人數",
+                data: recs.map((r) => valueFor(r, "gym")),
+                borderColor: "#10b981",
+                backgroundColor: "rgba(16, 185, 129, 0.15)",
+                borderWidth: 2,
+                tension: 0.25,
+                pointRadius: 2.5,
+                fill: true,
+              },
+              {
+                label: isPct ? "游泳池 (%)" : "游泳池人數",
+                data: recs.map((r) => valueFor(r, "pool")),
+                borderColor: "#38bdf8",
+                backgroundColor: "rgba(56, 189, 248, 0.15)",
+                borderWidth: 2,
+                tension: 0.25,
+                pointRadius: 2.5,
+                fill: true,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: { labels: { color: "#e2e8f0", font: { size: 12 } } },
+            },
+            scales: {
+              x: { ticks: { color: "#94a3b8", maxRotation: 40, maxTicksLimit: 10 }, grid: { color: "rgba(51, 65, 85, 0.3)" } },
+              y: baseYScale(),
+            },
+          },
+        });
+        state.weekCharts.push(chart);
+      });
+    }
+
+    function renderActiveView() {
+      destroyCharts();
+
+      const timelineControls = document.getElementById("timeline-controls");
+      const weekdayControls = document.getElementById("weekday-controls");
+      const weekOverlayControls = document.getElementById("week-overlay-controls");
+      const mainWrap = document.getElementById("main-chart-wrap");
+      const weeklyGrid = document.getElementById("weekly-grid");
+      const canvas = document.getElementById("crowdChart");
+      const empty = document.getElementById("empty-state");
+      empty.textContent = "目前選取區間尚無監測資料。";
+
+      timelineControls.style.display = state.view === "timeline" ? "flex" : "none";
+      weekdayControls.classList.toggle("visible", state.view === "weekday");
+      weekOverlayControls.classList.toggle("visible", state.view === "weekOverlay");
+      mainWrap.style.display = state.view === "weekSeparate" ? "none" : "block";
+      weeklyGrid.classList.toggle("visible", state.view === "weekSeparate");
+
+      if (typeof Chart === "undefined") {
+        if (state.view !== "weekSeparate") {
+          empty.style.display = "block";
+          empty.textContent = "無法載入 Chart.js CDN（離線狀態），請參閱下方歷史紀錄表格。";
+          canvas.style.display = "none";
+        }
+        return;
+      }
+
+      if (state.view === "timeline") renderTimeline(canvas, empty);
+      else if (state.view === "weekday") renderWeekdayOverlay(canvas, empty);
+      else if (state.view === "weekOverlay") renderWeekOverlay(canvas, empty);
+      else if (state.view === "weekSeparate") renderWeekSeparate(weeklyGrid);
+    }
+
+    function applyFilterAndRender() {
+      state.records = filterByDate(state.allRecords, state.startDate, state.endDate);
+      renderActiveView();
+      renderTable(state.view === "timeline" ? state.records : state.allRecords);
+    }
+
+    async function loadData(showMsg = false) {
+      try {
+        const res = await fetch(`./data.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const payload = await res.json();
+        state.allRecords = (payload.records || []).sort((a, b) =>
+          a.recorded_at.localeCompare(b.recorded_at)
+        );
+        const latest = state.allRecords.length ? state.allRecords[state.allRecords.length - 1] : null;
+        updateSummaryCards(latest, payload.updated_at);
+        applyFilterAndRender();
+        if (showMsg) showToast(`已載入 ${state.allRecords.length} 筆資料`);
+      } catch (err) {
+        showToast(`載入失敗：${err.message}`, true);
+      }
+    }
+
+    const wdContainer = document.getElementById("weekday-buttons");
+    WEEKDAY_ORDER.forEach((wd) => {
+      const btn = document.createElement("button");
+      btn.textContent = wd.label;
+      if (wd.day === state.selectedWeekday) btn.classList.add("active");
+      btn.addEventListener("click", () => {
+        wdContainer.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.selectedWeekday = wd.day;
+        renderActiveView();
+      });
+      wdContainer.appendChild(btn);
+    });
+
+    document.querySelectorAll("button[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("button[data-view]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.view = btn.dataset.view;
+        renderActiveView();
+        renderTable(state.view === "timeline" ? state.records : state.allRecords);
+      });
+    });
+
+    document.querySelectorAll("button.facility-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.facility = btn.dataset.facility;
+        document.querySelectorAll("button.facility-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.facility === state.facility);
+        });
+        renderActiveView();
+      });
+    });
+
+    document.querySelectorAll("button[data-range]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("button[data-range]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.range = btn.dataset.range;
+        const { start, end } = computeDateRange(state.range);
+        state.startDate = start;
+        state.endDate = end;
+        document.getElementById("start-date").value = start;
+        document.getElementById("end-date").value = end;
+        applyFilterAndRender();
+      });
+    });
+
+    document.getElementById("apply-date").addEventListener("click", () => {
+      document.querySelectorAll("button[data-range]").forEach((b) => b.classList.remove("active"));
+      state.startDate = document.getElementById("start-date").value;
+      state.endDate = document.getElementById("end-date").value;
+      applyFilterAndRender();
+    });
+
+    document.getElementById("toggle-mode").addEventListener("click", (e) => {
+      state.mode = state.mode === "count" ? "pct" : "count";
+      e.target.textContent = state.mode === "count" ? "顯示：人數" : "顯示：使用率 (%)";
+      renderActiveView();
+    });
+
+    document.getElementById("reload-data").addEventListener("click", () => loadData(true));
+
+    const initRange = computeDateRange("today");
+    state.startDate = initRange.start;
+    state.endDate = initRange.end;
+    document.getElementById("start-date").value = initRange.start;
+    document.getElementById("end-date").value = initRange.end;
+    loadData();
+    setInterval(() => loadData(false), 300000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+data/monitor.pid
+data/monitor.log
+data/crowd.db

@@ -1,15 +1,20 @@
-name: Datong Sports Center Hourly Monitor
+﻿name: Datong Sports Center Hourly Monitor
+
+# How it works (self-chaining, no external trigger required):
+#   Each run fetches the current headcount (06:00~22:00 Taipei), then sleeps
+#   until the next hour (HH:00:30 Taipei) and dispatches the next run itself.
+#   The schedule / Google Apps Script triggers below are only backups that
+#   restart the chain if it ever breaks. The concurrency group guarantees
+#   only one chain survives (extra pending runs are cancelled automatically).
 
 on:
   schedule:
-    # Backup trigger only (GitHub often delays/drops scheduled runs).
-    # Primary trigger: Google Apps Script -> workflow_dispatch every hour.
-    # 06:00 ~ 22:00 Asia/Taipei (UTC+8) == 22:00 ~ 14:00 UTC, off-peak minutes.
     - cron: "7,37 22-23,0-14 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: headcount-monitor
@@ -18,38 +23,69 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
-      - name: Checkout repository
+      - name: Checkout latest main
         uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Fetch headcount and update docs/data.json
-        run: |
-          for i in 1 2 3; do
-            python scripts/update_github_data.py && exit 0
-            echo "Fetch failed (attempt $i), retrying in 20s..."
-            sleep 20
-          done
-          exit 1
-
-      - name: Commit and push updated data
+      - name: Fetch headcount, commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data.json
-          if git diff --cached --quiet; then
-            echo "No changes to commit."
-            exit 0
-          fi
-          git commit -m "chore: update headcount data ($(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M'))"
           for i in 1 2 3; do
-            git pull --rebase origin main && git push && exit 0
+            git fetch origin main
+            git reset --hard origin/main
+            if ! python scripts/update_github_data.py; then
+              echo "Fetch failed (attempt $i), retrying in 20s..."
+              sleep 20
+              continue
+            fi
+            git add docs/data.json
+            if git diff --cached --quiet; then
+              echo "No changes to commit."
+              exit 0
+            fi
+            git commit -m "chore: update headcount data ($(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M'))"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
             echo "Push failed (attempt $i), retrying..."
             sleep 5
+          done
+          exit 1
+
+      - name: Wait until next hour
+        if: ${{ !cancelled() }}
+        run: |
+          python - <<'EOF'
+          import time
+          from datetime import datetime, timedelta, timezone
+          tz = timezone(timedelta(hours=8))
+          now = datetime.now(tz)
+          t = now.replace(minute=0, second=30, microsecond=0) + timedelta(hours=1)
+          while not (6 <= t.hour <= 22):
+              t += timedelta(hours=1)
+          wait = min((t - now).total_seconds(), 5.5 * 3600)
+          print(f"Now {now:%Y-%m-%d %H:%M:%S}, next target {t:%Y-%m-%d %H:%M:%S}, sleeping {wait/60:.1f} min")
+          time.sleep(max(0, wait))
+          EOF
+
+      - name: Dispatch next run
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2 3 4 5; do
+            gh workflow run monitor.yml --repo "${{ github.repository }}" --ref main && exit 0
+            echo "Dispatch failed (attempt $i), retrying in 15s..."
+            sleep 15
           done
           exit 1

@@ -1,11 +1,11 @@
 ﻿name: Datong Sports Center Hourly Monitor
 
-# How it works (self-chaining, no external trigger required):
-#   Each run fetches the current headcount (06:00~22:00 Taipei), then sleeps
-#   until the next hour (HH:00:30 Taipei) and dispatches the next run itself.
-#   The schedule / Google Apps Script triggers below are only backups that
-#   restart the chain if it ever breaks. The concurrency group guarantees
-#   only one chain survives (extra pending runs are cancelled automatically).
+# Self-chaining hourly monitor:
+#   scripts/run_hour.py fetches the headcount (06:00~22:00 Taipei, retrying
+#   every 2 min until HH:52 if the site hides the numbers), commits it, then
+#   sleeps until the next hour. The last step dispatches the next run.
+#   schedule / Google Apps Script are backups that restart the chain if it
+#   ever breaks; the concurrency group keeps only one chain alive.
 
 on:
   schedule:
@@ -36,47 +36,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Fetch headcount, commit and push
+      - name: Collect this hour, then wait for the next hour
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for i in 1 2 3; do
-            git fetch origin main
-            git reset --hard origin/main
-            if ! python scripts/update_github_data.py; then
-              echo "Fetch failed (attempt $i), retrying in 20s..."
-              sleep 20
-              continue
-            fi
-            git add docs/data.json
-            if git diff --cached --quiet; then
-              echo "No changes to commit."
-              exit 0
-            fi
-            git commit -m "chore: update headcount data ($(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M'))"
-            if git push origin HEAD:main; then
-              exit 0
-            fi
-            echo "Push failed (attempt $i), retrying..."
-            sleep 5
-          done
-          exit 1
-
-      - name: Wait until next hour
-        if: ${{ !cancelled() }}
-        run: |
-          python - <<'EOF'
-          import time
-          from datetime import datetime, timedelta, timezone
-          tz = timezone(timedelta(hours=8))
-          now = datetime.now(tz)
-          t = now.replace(minute=0, second=30, microsecond=0) + timedelta(hours=1)
-          while not (6 <= t.hour <= 22):
-              t += timedelta(hours=1)
-          wait = min((t - now).total_seconds(), 5.5 * 3600)
-          print(f"Now {now:%Y-%m-%d %H:%M:%S}, next target {t:%Y-%m-%d %H:%M:%S}, sleeping {wait/60:.1f} min")
-          time.sleep(max(0, wait))
-          EOF
+          python scripts/run_hour.py
 
       - name: Dispatch next run
         if: ${{ !cancelled() }}

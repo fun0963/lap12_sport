@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import html as html_lib
 import re
 import ssl
+import time
 import urllib.request
 from dataclasses import dataclass
 
@@ -12,17 +14,31 @@ USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+DEFAULT_GYM_CAPACITY = 80
+DEFAULT_POOL_CAPACITY = 250
 
-GYM_PATTERN = re.compile(
-    r'健身房\s*<div[^>]*class=["\']?notice["\']?[^>]*>\s*(\d+)\s*</div>\s*人\s*'
-    r'(?:<span>\s*容留\s*(\d+)\s*人\s*</span>|/\s*(\d+)\s*人)',
-    re.IGNORECASE,
-)
-POOL_PATTERN = re.compile(
-    r'游泳池\s*<div[^>]*class=["\']?notice["\']?[^>]*>\s*(\d+)\s*</div>\s*人\s*'
-    r'(?:<span>\s*容留\s*(\d+)\s*人\s*</span>|/\s*(\d+)\s*人)',
-    re.IGNORECASE,
-)
+
+def _facility_pattern(name: str) -> re.Pattern[str]:
+    # e.g. 健身房<div class="notice">21</div>人 <span>容留80人</span>
+    #  or  健身房<div class="notice">21</div>人/80人
+    return re.compile(
+        name
+        + r"\s*<div[^>]*class=[\"']?[^\"'>]*notice[^\"'>]*[\"']?[^>]*>\s*([\d,]+)\s*</div>"
+        + r"(?:\s*人)?\s*(?:<span>\s*容留\s*([\d,]+)\s*人\s*</span>|/\s*([\d,]+)\s*人)?",
+        re.IGNORECASE,
+    )
+
+
+GYM_PATTERN = _facility_pattern("健身房")
+POOL_PATTERN = _facility_pattern("游泳池")
+
+
+class ParseError(ValueError):
+    """Raised when headcount cannot be found; carries a page snippet for diagnosis."""
+
+    def __init__(self, message: str, snippet: str = "") -> None:
+        super().__init__(message)
+        self.snippet = snippet
 
 
 @dataclass(frozen=True)
@@ -33,31 +49,63 @@ class HeadcountSnapshot:
     pool_capacity: int
 
 
-def parse_headcount_html(html: str) -> HeadcountSnapshot:
+def _to_int(value: str | None, default: int) -> int:
+    if not value:
+        return default
+    return int(value.replace(",", ""))
+
+
+def _diagnostic_snippet(page: str) -> str:
+    title = re.search(r"<title>(.*?)</title>", page, re.S | re.I)
+    parts = [f"length={len(page)}", f"title={title.group(1).strip()[:80] if title else None}"]
+    for key in ("pcount", "健身房", "游泳池"):
+        idx = page.find(key)
+        if idx >= 0:
+            frag = re.sub(r"\s+", " ", page[max(0, idx - 80): idx + 220])
+            parts.append(f"[{key}] {frag}")
+            break
+    else:
+        parts.append("head=" + re.sub(r"\s+", " ", page[:300]))
+    return " | ".join(parts)
+
+
+def parse_headcount_html(page: str) -> HeadcountSnapshot:
     """Extract gym and swimming pool headcount and capacity from page HTML."""
-    gym_match = GYM_PATTERN.search(html)
-    pool_match = POOL_PATTERN.search(html)
+    text = html_lib.unescape(page).replace("\xa0", " ")
+    gym_match = GYM_PATTERN.search(text)
+    pool_match = POOL_PATTERN.search(text)
 
     if not gym_match or not pool_match:
-        raise ValueError("Unable to locate gym or swimming pool headcount in HTML.")
-
-    gym_count = int(gym_match.group(1))
-    gym_capacity = int(gym_match.group(2) or gym_match.group(3))
-    pool_count = int(pool_match.group(1))
-    pool_capacity = int(pool_match.group(2) or pool_match.group(3))
+        raise ParseError(
+            "Unable to locate gym or swimming pool headcount in HTML.",
+            _diagnostic_snippet(text),
+        )
 
     return HeadcountSnapshot(
-        gym_count=gym_count,
-        gym_capacity=gym_capacity,
-        pool_count=pool_count,
-        pool_capacity=pool_capacity,
+        gym_count=_to_int(gym_match.group(1), 0),
+        gym_capacity=_to_int(gym_match.group(2) or gym_match.group(3), DEFAULT_GYM_CAPACITY),
+        pool_count=_to_int(pool_match.group(1), 0),
+        pool_capacity=_to_int(pool_match.group(2) or pool_match.group(3), DEFAULT_POOL_CAPACITY),
     )
 
 
-def fetch_headcount(url: str = TARGET_URL, timeout: int = 15) -> HeadcountSnapshot:
-    """Fetch the target page and parse current gym and pool headcounts."""
+def fetch_html(url: str = TARGET_URL, timeout: int = 20) -> str:
     ctx = ssl.create_default_context()
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    sep = "&" if "?" in url else "?"
+    req = urllib.request.Request(
+        f"{url}{sep}_={int(time.time())}",  # cache-buster
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "text/html,application/xhtml+xml",
+            "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.6",
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+        },
+    )
     with urllib.request.urlopen(req, context=ctx, timeout=timeout) as resp:
-        html = resp.read().decode("utf-8", errors="ignore")
-    return parse_headcount_html(html)
+        return resp.read().decode("utf-8", errors="ignore")
+
+
+def fetch_headcount(url: str = TARGET_URL, timeout: int = 20) -> HeadcountSnapshot:
+    """Fetch the target page and parse current gym and pool headcounts."""
+    return parse_headcount_html(fetch_html(url, timeout))

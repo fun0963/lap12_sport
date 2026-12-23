@@ -2,7 +2,7 @@
 
 # Self-chaining hourly monitor:
 #   scripts/run_hour.py fetches the headcount (06:00~22:00 Taipei, retrying
-#   every 2 min until HH:52 if the site hides the numbers), commits it, then
+#   every 10 min until HH:55 if the site hides the numbers), commits it, then
 #   sleeps until the next hour. The last step dispatches the next run.
 #   schedule / Google Apps Script are backups that restart the chain if it
 #   ever breaks; the concurrency group keeps only one chain alive.

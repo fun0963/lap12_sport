@@ -2,7 +2,7 @@
 
 1. During 06:00~22:00 (Taipei), fetch the headcount. If the website does not
    show the numbers (it sometimes serves a page without them), keep retrying
-   every 2 minutes until HH:52 instead of giving up after one minute.
+   every 10 minutes until HH:55 (stopping as soon as data is captured).
 2. Upsert into docs/data.json, commit and push (rebuilding on latest main if
    the push races with another commit).
 3. Sleep until the next hour (HH:00:30), max 5.5h, so the workflow can
@@ -33,8 +33,8 @@ from update_github_data import (  # noqa: E402
     upsert_into_records,
 )
 
-RETRY_INTERVAL_SEC = 120
-LAST_RETRY_MINUTE = 52
+RETRY_INTERVAL_SEC = 600
+LAST_RETRY_MINUTE = 55
 
 
 def now_tw() -> datetime:

@@ -930,7 +930,7 @@
             legend: { labels: { color: "#e2e8f0", font: { size: 13 } } },
             title: {
               display: true,
-              text: `本週人流趨勢（${week.label}）— 每小時標記點・每 3 小時顯示時間戳記`,
+              text: `本週人流趨勢（${week.label}）— 每小時標記點・每 6 小時顯示時間戳記`,
               color: "#cbd5e1",
               font: { size: 13, weight: "600" },
             },
@@ -949,7 +949,7 @@
                 color: "#94a3b8",
                 autoSkip: false,
                 maxRotation: 45,
-                callback: (val, idx) => ((idx % 17) % 3 === 0 ? labels[idx] : ""),
+                callback: (val, idx) => ((idx % 17) % 6 === 0 ? labels[idx] : ""),
               },
               grid: {
                 color: (ctx) => (ctx.index % 17 === 0 ? "rgba(148, 163, 184, 0.35)" : "rgba(51, 65, 85, 0.28)"),

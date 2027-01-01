@@ -4,20 +4,29 @@
 #   scripts/run_hour.py fetches the headcount (06:00~22:00 Taipei, retrying
 #   every 10 min until HH:55 if the site hides the numbers), commits it, then
 #   sleeps until the next hour. The last step dispatches the next run.
-#   schedule / Google Apps Script are backups that restart the chain if it
-#   ever breaks; the concurrency group keeps only one chain alive.
+#   When triggered manually with mode=fetch_only, it fetches once immediately
+#   without waiting in the hourly chain queue or sleeping.
 
 on:
   schedule:
     - cron: "7,37 22-23,0-14 * * *"
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Execution mode (chain = hourly loop, fetch_only = immediate single fetch)"
+        required: false
+        default: "chain"
+        type: choice
+        options:
+          - chain
+          - fetch_only
 
 permissions:
   contents: write
   actions: write
 
 concurrency:
-  group: headcount-monitor
+  group: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode == 'fetch_only') && format('manual-fetch-{0}', github.run_id) || 'headcount-monitor' }}
   cancel-in-progress: false
 
 jobs:
@@ -36,14 +45,18 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Collect this hour, then wait for the next hour
+      - name: Collect headcount
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python scripts/run_hour.py
+          if [ "${{ inputs.mode }}" = "fetch_only" ]; then
+            python scripts/run_hour.py --no-sleep
+          else
+            python scripts/run_hour.py
+          fi
 
       - name: Dispatch next run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.mode == 'fetch_only') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01 13:00:39",
+  "updated_at": "2027-01-01 14:00:38",
   "target_url": "https://www.dtsc-wdyg.com.tw/",
   "records": [
     {
@@ -3037,6 +3037,17 @@
       "pool_capacity": 250,
       "source": "github-actions",
       "created_at": "2027-01-01 13:00:39"
+    },
+    {
+      "recorded_at": "2027-01-01 14:00:00",
+      "date_str": "2027-01-01",
+      "hour": 14,
+      "gym_count": 45,
+      "gym_capacity": 80,
+      "pool_count": 34,
+      "pool_capacity": 250,
+      "source": "github-actions",
+      "created_at": "2027-01-01 14:00:38"
     }
   ]
 }
